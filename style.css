@@ -1,0 +1,118 @@
+:root {
+  --paper: #F6F6F3;
+  --ink: #141414;
+  --accent: #FF4A1C;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #141414;
+    --ink: #F2F2EE;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+header, main { padding-inline: clamp(20px, 3.5vw, 56px); }
+header { padding-top: clamp(20px, 3vw, 44px); }
+
+header a { display: inline-block; border-radius: 4px; }
+header a:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+header svg { display: block; max-width: 100%; height: auto; }
+
+main { --size: 17vw; }
+
+h1 {
+  margin-left: -0.05em; /* lines the H up with the logo */
+  font-size: var(--size);
+  font-weight: 800;
+  line-height: 0.85;
+  letter-spacing: -0.055em;
+  word-spacing: 0.09em;
+  white-space: nowrap;
+}
+h1 span { color: var(--accent); }
+
+main p {
+  margin-top: calc(var(--size) * 0.2);
+  font-size: max(1.25rem, var(--size) * 0.2);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+/* The keyboard is always larger than the page and runs off its edges. The
+   translate percentages are the B key's position within the drawing, so left
+   and top place the B. */
+main { padding-block: 40px 24px; }
+.field { position: relative; flex: 1; min-height: 100vw; overflow: hidden; }
+.field svg {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 230vw;
+  height: auto;
+  transform: translateX(-36.9%);
+}
+
+@media (min-width: 600px) {
+  .field { min-height: 70vw; }
+  .field svg { width: 160vw; }
+}
+
+@media (min-width: 900px) {
+  header, main { position: relative; z-index: 1; align-self: flex-start; }
+  /* Height matters too: on short windows the headline would reach the keys. */
+  main { --size: min(11.4vw, 18.2vh); margin-top: auto; padding-bottom: clamp(28px, 4vw, 64px); }
+  .field { position: absolute; inset: 0; min-height: 0; }
+  .field svg {
+    top: 42%;
+    left: 64%;
+    width: 105vw;
+    transform: translate(-36.9%, -51.7%);
+  }
+}
+
+/* Keys */
+.light .top { fill: #ECECE8; }
+.light .left { fill: #C9C9C6; }
+.light .right { fill: #B0B0AD; }
+.dark .top { fill: #C4C4C0; }
+.dark .left { fill: #A2A29F; }
+.dark .right { fill: #8C8C89; }
+.accent .top { fill: var(--accent); }
+.accent .left { fill: #B33414; }
+.accent .right { fill: #7A230D; }
+.legend { fill: none; stroke: #141414; stroke-width: 3.6; stroke-linejoin: round; }
+
+@media (prefers-color-scheme: dark) {
+  .light .top { fill: #4A4A48; }
+  .light .left { fill: #343433; }
+  .light .right { fill: #282827; }
+  .dark .top { fill: #313130; }
+  .dark .left { fill: #222221; }
+  .dark .right { fill: #1A1A19; }
+}
+
+.key { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hit { fill: none; pointer-events: all; }
+.cap { pointer-events: none; transition: translate .12s ease-out; }
+.key.down .cap { translate: 0 5px; transition-duration: .03s; }
+
+@media (hover: hover) {
+  .key:hover:not(.down) .cap { translate: 0 2px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cap { transition: none; }
+}

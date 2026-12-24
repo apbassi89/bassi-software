@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="BassiSoftware">
+  <style>.ink{fill:#141414}@media (prefers-color-scheme:dark){.ink{fill:#F2F2EE}}</style>
+  <path class="ink" d="M6 3H42V6H45V42H42V45H6V42H3V6H6Z"/>
+  <path fill="#FF4A1C" d="M9 6H39V9H42V33H39V36H9V33H6V9H9Z"/>
+  <path fill="#141414" fill-rule="evenodd" d="M15 9H30V12H33V18H30V21H33V27H30V30H15ZM21 12V18H27V12ZM21 21V27H27V21Z"/>
+</svg>
