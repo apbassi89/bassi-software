@@ -127,6 +127,7 @@ function remove(plant) {
 export function uproot() {
   for (const plant of plants) if (!plant.sun) remove(plant);
   plants = [sun];
+  promised.length = 0;
 }
 
 const flowering = () => between(22, 60);

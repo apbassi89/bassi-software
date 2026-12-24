@@ -37,7 +37,8 @@ const logo = document.querySelector('header svg');
 const headline = document.querySelector('h1');
 const subline = document.querySelector('main p');
 
-const wideLayout = matchMedia('(min-width: 900px), (min-aspect-ratio: 5/4)'); // the same as in style.css
+// The same as in style.css. Asked anew each time: right after a phone is turned, Safari still has the old answer.
+const isWide = () => matchMedia('(min-width: 900px), (min-aspect-ratio: 5/4)').matches;
 const darkMode = matchMedia('(prefers-color-scheme: dark)');
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -48,6 +49,7 @@ let lastInput = 0;
 let lastFrame = 0;
 let nextBreeze = 10;
 let lastSown = -9;
+let turns = 0;             // how many times a phone was turned, or the window changed as much
 const rings = [];          // ripples that run out from a pressed key
 const gale = { strength: 0 };
 const pointer = { x: -999, y: -999, vx: 0, vy: 0, speed: 0, reach: 84, at: null, moved: [0, 0] };
@@ -66,7 +68,7 @@ function carryOutPlans() {
 function measurePage() {
   world.width = innerWidth;
   world.height = innerHeight;
-  world.wide = wideLayout.matches;
+  world.wide = isWide();
   world.logoBottom = logo.getBoundingClientRect().bottom;
 
   const foot = document.createElement('i'); // an empty box stands on the baseline
@@ -172,13 +174,21 @@ function paintText(width, height, sharpness) {
   return sheet;
 }
 
+// Brings up a small one after a while. Not if the phone is turned before that: its spot may be under the big one then.
+function plantLater(seconds, spot) {
+  const turn = turns;
+  after(seconds, () => turn === turns && garden.plantSmall(spot));
+}
+
 let scale = 1;             // of the resolution; goes down on slow machines
 function layOut() {
   const wasWide = world.wide;
   measurePage();
   if (garden.sun && wasWide !== world.wide) { // a phone was turned: other places, so other flowers
     garden.uproot();
-    for (const spot of world.wide ? WIDE_SPOTS : NARROW_SPOTS) after(0.5 + Math.random(), () => garden.plantSmall(spot));
+    turns++;
+    const arrived = world.calm || world.time >= OPENING; // if not, arrive() still brings them
+    if (arrived) for (const spot of world.wide ? WIDE_SPOTS : NARROW_SPOTS) plantLater(0.5 + Math.random(), spot);
   }
   letters.resetLine();
   const place = sunPlace();
@@ -212,7 +222,7 @@ function sow(seeds, spot, wait = 0) {
   garden.promiseSpot(spot);
   const [x, y] = world.view.toScreen(...spot, ...(spot.length < 3 ? [0.36] : []));
   seeds.forEach((i, n) => flyTo(i, x + between(-14, 14), y + between(-8, 8), world.time + wait + n * 0.02, 1.9 + n * 0.05));
-  after(wait + 2, () => garden.plantSmall(spot));
+  plantLater(wait + 2, spot);
 }
 
 const roomForMore = () => garden.plants.length - 1 < (world.wide ? 15 : 7);
