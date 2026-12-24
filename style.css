@@ -1,13 +1,15 @@
 :root {
-  --paper: #F6F6F3;
+  --paper: #F4F0E5; /* what the printed paper looks like, see dandelion/shaders.js */
   --ink: #141414;
-  --accent: #FF4A1C;
+  --accent: #FF6A00;
+  --accent-small: #B74A00; /* for thin and small things, where the accent is too pale on paper */
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #141414;
+    --paper: #161515;
     --ink: #F2F2EE;
+    --accent-small: var(--accent);
   }
 }
 
@@ -27,7 +29,7 @@ header, main { padding-inline: clamp(20px, 3.5vw, 56px); }
 header { padding-top: clamp(20px, 3vw, 44px); }
 
 header a { display: inline-block; border-radius: 4px; }
-header a:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
+header a:focus-visible { outline: 2px solid var(--accent-small); outline-offset: 6px; }
 header svg { display: block; max-width: 100%; height: auto; }
 
 main { --size: 17vw; }
@@ -70,7 +72,8 @@ main { padding-block: 40px 24px; }
   .field svg { width: 160vw; }
 }
 
-@media (min-width: 900px) {
+/* Wide pages, and phones on their side. dandelion/main.js asks the same question. */
+@media (min-width: 900px), (min-aspect-ratio: 5/4) {
   header, main { position: relative; z-index: 1; align-self: flex-start; }
   /* Height matters too: on short windows the headline would reach the keys. */
   main { --size: min(11.4vw, 18.2vh); margin-top: auto; padding-bottom: clamp(28px, 4vw, 64px); }
@@ -83,7 +86,26 @@ main { padding-block: 40px 24px; }
   }
 }
 
-/* Keys */
+/* With the dandelion, everything is printed on one canvas that fills the window. The real text stays where it is,
+   for screen readers and for measuring, but it is not visible: seeds write the headline. */
+.dandelion body {
+  height: 100vh;
+  height: 100svh;
+  min-height: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pinch-zoom;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.dandelion .field { display: none; }
+.dandelion :is(header, main) { position: relative; z-index: 2; align-self: flex-start; pointer-events: none; }
+.dandelion header a { pointer-events: auto; }
+.dandelion h1, .printed :is(header svg, main p) { opacity: 0; }
+canvas.dandelion { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; }
+
+/* Keys, for keys.js */
 .light .top { fill: #ECECE8; }
 .light .left { fill: #C9C9C6; }
 .light .right { fill: #B0B0AD; }
@@ -91,8 +113,8 @@ main { padding-block: 40px 24px; }
 .dark .left { fill: #A2A29F; }
 .dark .right { fill: #8C8C89; }
 .accent .top { fill: var(--accent); }
-.accent .left { fill: #B33414; }
-.accent .right { fill: #7A230D; }
+.accent .left { fill: #B34A00; }
+.accent .right { fill: #7A3300; }
 .legend { fill: none; stroke: #141414; stroke-width: 3.6; stroke-linejoin: round; }
 
 @media (prefers-color-scheme: dark) {
