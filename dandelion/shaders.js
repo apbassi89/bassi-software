@@ -204,7 +204,6 @@ uniform sampler2D uOffset; // how far from home, and the speed
 uniform vec2 uMiddle;
 uniform vec4 uCell;        // the distance between dots on each screen
 uniform float uLevel;
-uniform vec4 uRings[6];    // ripples from the keys: x, y, radius, strength
 
 vec2 homeOf(vec2 cell, float level, int screen) {
   float angle = screen == 1 || screen == 3 ? 1.3089969 : .78539816;
@@ -212,16 +211,6 @@ vec2 homeOf(vec2 cell, float level, int screen) {
   vec2 q = level < .5 ? cell : (floor((cell + 128.) / size) + .5) * size - .5 - 128.;
   q *= uCell[screen];
   return uMiddle + vec2(q.x * cos(angle) - q.y * sin(angle), q.x * sin(angle) + q.y * cos(angle));
-}
-float levelAt(vec2 p, int screen) {
-  float level = uLevel;
-  if (screen > 1) return level;
-  for (int i = 0; i < 6; i++) {
-    if (uRings[i].w <= 0.) continue;
-    float d = length(p - uRings[i].xy) - uRings[i].z;
-    level += uRings[i].w * exp(-d * d / 2600.);
-  }
-  return clamp(level, 0., 7.);
 }
 `;
 
@@ -287,7 +276,7 @@ void main() {
   ivec2 at = ivec2(gl_InstanceID % ${side}, gl_InstanceID / ${side});
   vec4 dot_ = texelFetch(uDots, at, 0);
   int screen = int(dot_.z + .5);
-  float level = levelAt(homeOf(dot_.xy, 2., screen), screen), fine = floor(level), join = smoothstep(.12, .88, level - fine);
+  float fine = floor(uLevel), join = smoothstep(.12, .88, uLevel - fine);
   vec2 here = homeOf(dot_.xy, fine, screen), there = homeOf(dot_.xy, fine + 1., screen);
   float radius = uCell[screen] * exp2(fine) * radiusFor(toneAt(here, fine, screen));
   if (join > 0.) radius = mix(radius, uCell[screen] * exp2(fine + 1.) * radiusFor(toneAt(there, fine + 1., screen)), join);
@@ -304,80 +293,47 @@ uniform float uSharpness;  // device pixels per CSS pixel
 out vec4 color;
 void main() {
   float ink = clamp((vRadius - length(vAt)) * uSharpness + .5, 0., 1.) * min(1., vRadius * uSharpness * 1.4);
-  color = vScreen % 2 == 0 ? vec4(ink, 0., 0., 1.) : vec4(0., ink, 0., 1.);
+  // Red is black ink, green is orange ink, and blue is black ink for the B: see the print.
+  color = vScreen == 0 ? vec4(ink, 0., 0., 1.) : vScreen == 2 ? vec4(0., 0., ink, 1.) : vec4(0., ink, 0., 1.);
 }`;
 
-/* ---------- stems and leaves ---------- */
+/* ---------- the stem ---------- */
 
 const PLATES = `
 layout(location = 0) out vec4 black;
 layout(location = 1) out vec4 orange;
 `;
 
-// No buffers: the corners follow from their number. First 144 for the stem, then 240 for each leaf.
-export const plantVertex = `${HEAD}${NOISE}
+// No buffers: the 144 corners follow from their number.
+export const stemVertex = `${HEAD}
 uniform vec2 uSize;
 uniform vec3 uView;
 uniform vec3 uStem[3];     // the curve: root, middle, top
-uniform vec4 uLeaves;      // angle of the first, length, how far they have grown, a number of its own
-uniform float uGrown, uStemWidth;
+uniform float uStemWidth;
 out vec2 vAcross;          // distance from the middle line, half the width there
-flat out float vLeaf;
 ${TO_CLIP}
 vec2 toScreen(vec3 p) { return vec2(uView.y + (p.x - p.y) * .8660254 * uView.x, uView.z + ((p.x + p.y) * .5 - p.z) * uView.x); }
-
-// The lion's teeth point back towards the root.
-float teeth(float along, float luck) {
-  float tooth = fract(along * 5.2 + luck);
-  float body = .02 + .155 * smoothstep(0., .8, along) * (1. - smoothstep(.84, 1., along));
-  return body * (along > .82 ? 1. : mix(.28, 1., pow(1. - tooth, 1.3)));
-}
-vec3 leaf(int number, float along, float side) {
-  float angle = uLeaves.x + float(number) * 2.39996;
-  float luck = hash(vec2(float(number) * 7.1 + .3, uLeaves.w * 37.));
-  float size = uLeaves.y * (.72 + .5 * luck) * smoothstep(float(number) * .07, float(number) * .07 + .6, uLeaves.z);
-  float width = size * teeth(along, luck);
-  vec2 out_ = vec2(cos(angle), sin(angle)), across = vec2(-out_.y, out_.x);
-  vec2 ground = uStem[0].xy + out_ * size * along * (1. - .1 * along) + across * (size * .13 * sin(along * 3.1 + luck * 6.) * along + side * width);
-  return vec3(ground, uStem[0].z + .05 + size * (.66 * along - .62 * along * along * (.8 + .4 * luck)) + abs(side) * width * .35);
-}
-
 void main() {
   const float EDGE = 2.6;
   int corner = gl_VertexID % 6;
   float next = corner == 1 || corner == 2 || corner == 4 ? 1. : 0.;
   float side = corner == 2 || corner == 4 || corner == 5 ? 1. : -1.;
-  vec2 p;
-  float halfWidth;
-  if (gl_VertexID < 144) {
-    float t = (float(gl_VertexID / 6) + next) / 24.;
-    vec3 a = mix(uStem[0], uStem[1], t), b = mix(uStem[1], uStem[2], t), here = mix(a, b, t);
-    vec2 along = normalize(toScreen(here + (b - a) * .02) - toScreen(here));
-    halfWidth = uStemWidth * (.56 - .17 * t);
-    p = toScreen(here) + vec2(-along.y, along.x) * side * (halfWidth + EDGE);
-    vLeaf = 0.;
-  } else {
-    int number = (gl_VertexID - 144) / 240;
-    float along = (float((gl_VertexID - 144) % 240 / 6) + next) / 40. * .999;
-    vec2 middle = toScreen(leaf(number, along, 0.)), rim = toScreen(leaf(number, along, side));
-    halfWidth = length(rim - middle);
-    p = rim + (rim - middle) / max(halfWidth, .01) * EDGE;
-    vLeaf = 1.;
-  }
+  float t = (float(gl_VertexID / 6) + next) / 24.;
+  vec3 a = mix(uStem[0], uStem[1], t), b = mix(uStem[1], uStem[2], t), here = mix(a, b, t);
+  vec2 along = normalize(toScreen(here + (b - a) * .02) - toScreen(here));
+  float halfWidth = uStemWidth * (.56 - .17 * t);
   vAcross = vec2(side * (halfWidth + EDGE), halfWidth);
-  gl_Position = uGrown < .02 ? vec4(2, 2, 2, 1) : toClip(p);
+  gl_Position = toClip(toScreen(here) + vec2(-along.y, along.x) * side * (halfWidth + EDGE));
 }`;
-export const plantFragment = `${HEAD}${PLATES}
+export const stemFragment = `${HEAD}${PLATES}
 in vec2 vAcross;
-flat in float vLeaf;
-uniform float uSharpness, uInk;
+uniform float uSharpness;
 void main() {
   float d = abs(vAcross.x);
   float ink = clamp((vAcross.y - d) * uSharpness + .5, 0., 1.);
   float edge = clamp((vAcross.y + 1.7 - d) * uSharpness + .5, 0., 1.); // a thin line of bare paper around it
-  if (vLeaf > .5) ink *= 1. - .92 * smoothstep(1., .25, d) * smoothstep(1.6, 3., vAcross.y); // the vein
-  black = uInk > .5 ? vec4(ink, 0., 0., edge) : vec4(0., 0., 0., ink);
-  orange = uInk > .5 ? vec4(0) : vec4(ink, 0., 0., edge);
+  black = vec4(0., 0., 0., ink);
+  orange = vec4(ink, 0., 0., edge);
 }`;
 
 /* ---------- marks: see marks.js ---------- */
@@ -441,6 +397,7 @@ void main() {
 
 // Prints both plates on paper. The orange one is a little out of place, and the ink does not cover evenly.
 export const print = `${HEAD}${NOISE}
+const float KEYBOARD = .5;  // printed lighter than everything else, except for the B
 in vec2 uv;
 out vec4 color;
 uniform sampler2D uHalftone, uBlack, uOrange, uText;
@@ -457,7 +414,8 @@ void main() {
 
   vec2 slip = uv - vec2(2.2, 1.2) / uSize;
   vec4 blackPlate = texture(uBlack, uv), orangePlate = texture(uOrange, slip), text = texture(uText, uv);
-  float black = max((blackPlate.r + texture(uHalftone, uv).r * (1. - blackPlate.a)) * (1. - text.b), text.r);
+  vec4 keyboard = texture(uHalftone, uv);
+  float black = max((blackPlate.r + max(keyboard.r * KEYBOARD, keyboard.b) * (1. - blackPlate.a)) * (1. - text.b), text.r);
   float orange = max((orangePlate.r + texture(uHalftone, slip).g * (1. - orangePlate.a)) * (1. - text.b), text.g);
 
   float thin = 1. - smoothstep(.3, .72, clouds(p * .006 + 4.) * .7 + noise(vec2(p.x * .055, p.y * .0015)) * .42);

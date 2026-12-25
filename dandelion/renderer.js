@@ -1,15 +1,13 @@
 // Draws the page with WebGL 2, as if it were printed in two inks: a halftone of the keyboard,
-// then the plants and all the loose dots on a black and an orange plate, then both plates on paper.
+// then the dandelion and all the loose dots on a black and an orange plate, then both plates on paper.
 
 import { keyB, keys, KEY_HEIGHT } from './keyboard.js';
 import { FIELDS, marks } from './marks.js';
-import { smooth } from './math.js';
 import * as shaders from './shaders.js';
 import { world } from './world.js';
 
 const SIDE = 416;             // the halftone's dots live in a texture this wide and high
 const MOST_DOTS = SIDE * SIDE;
-const MOST_OVALS = 128;
 const MOST_PIXELS = 2;        // device pixels per CSS pixel; more does not look any sharper
 const ANGLES = [45, 75, 45, 75].map((degrees) => degrees * Math.PI / 180);
 
@@ -165,14 +163,14 @@ export function createRenderer(canvas) {
   const drawOvals = program(shaders.ovalVertex, shaders.ovalFragment);
   const moveOffsets = program(shaders.fullScreen, shaders.offsets);
   const drawHalftone = program(shaders.halftoneVertex(SIDE), shaders.halftoneFragment);
-  const drawPlant = program(shaders.plantVertex, shaders.plantFragment);
+  const drawStem = program(shaders.stemVertex, shaders.stemFragment);
   const drawMarks = program(shaders.markVertex, shaders.markFragment);
   const drawPrint = program(shaders.fullScreen, shaders.print);
 
   const markSquares = squares(marks.data.length / FIELDS, FIELDS);
-  const ovalSquares = squares(MOST_OVALS, 8);
+  const ovalSquares = squares(2, 8);
   const gridSquares = squares(1, 0);
-  const ovals = new Float32Array(MOST_OVALS * 8);
+  const ovals = new Float32Array(2 * 8);
   let offsetsNow = target([texture('rgba16f', SIDE, SIDE)]);
   let offsetsNext = target([texture('rgba16f', SIDE, SIDE)]);
 
@@ -184,7 +182,7 @@ export function createRenderer(canvas) {
   let keyData = null;
   let keyTexture = null;
   let picture = null;      // the bare keyboard
-  let tone = null;         // the same with shadows, and room for the flowers
+  let tone = null;         // the same with a shadow, and room for the flower
   let halftone = null;
   let plates = null;
   let text = null;
@@ -263,7 +261,7 @@ export function createRenderer(canvas) {
 
   /* ---------- every frame ---------- */
 
-  function drawTone(plants) {
+  function drawTone({ shadow, cover }) {
     const { night } = world;
     if (stale) {
       loadKeys();
@@ -274,11 +272,9 @@ export function createRenderer(canvas) {
 
     let count = 0;
     const add = (oval, black, orange, softness) => ovals.set([...oval, black, orange, softness, 0], count++ * 8);
-    for (const { shadow } of plants) {
-      if (shadow) add([shadow[0], shadow[1], shadow[2], shadow[2] * 0.577], (night ? 0.5 : 0.24) * Math.min(1, shadow[3]), 0, 0.22);
-    }
+    if (shadow) add([shadow[0], shadow[1], shadow[2], shadow[2] * 0.577], (night ? 0.5 : 0.24) * Math.min(1, shadow[3]), 0, 0.22);
     const shadows = count;
-    for (const { cover, sun } of plants) if (cover) add(cover, 1, 1, sun ? 0.03 : 0.1);
+    if (cover) add(cover, 1, 1, 0.03);
     ovalSquares.load(ovals, count);
     gl.enable(gl.BLEND);
     drawOvals({ ...sizes, uFine: false });
@@ -293,8 +289,8 @@ export function createRenderer(canvas) {
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
-  function drawDots({ dt, pointer, gust, rings, level }) {
-    const shared = { ...grid, uRings: rings, uLevel: level };
+  function drawDots({ dt, pointer, gust, level }) {
+    const shared = { ...grid, uLevel: level };
     fillWindow(moveOffsets, {
       ...shared, uOffset: offsetsNow, uStep: dt, uTime: world.time, uGust: gust,
       uPointer: [pointer.x, pointer.y, pointer.vx, pointer.vy], uReach: pointer.reach * 0.65, uRuffle: grid.uCell[0] * 1.5,
@@ -310,24 +306,17 @@ export function createRenderer(canvas) {
     gl.blendEquation(gl.FUNC_ADD);
   }
 
-  // Plants from the back to the front, then everything in the air and in the letters.
-  function drawPlates(plants, flying) {
+  function drawPlates({ stem, stemWidth }) {
     drawInto(plates);
     clear(0);
+    gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    drawStem({ ...sizes, uStem: stem.flat(), uStemWidth: stemWidth });
+    gl.bindVertexArray(empty);
+    gl.drawArrays(gl.TRIANGLES, 0, 144);
     markSquares.load(marks.data, marks.count);
-    for (const plant of plants) {
-      drawPlant({
-        ...sizes, uStem: plant.stem.flat(), uGrown: plant.grown, uStemWidth: plant.stemWidth, uInk: plant.stemInk,
-        uLeaves: [plant.leafAngle, plant.leafSize, smooth(0.05, 0.8, plant.grown), plant.random],
-      });
-      gl.bindVertexArray(empty);
-      gl.drawArrays(gl.TRIANGLES, 0, plant.leafSize ? 144 + 240 * 6 : 144);
-      drawMarks(sizes);
-      markSquares.draw(plant.firstMark, plant.lastMark);
-    }
     drawMarks(sizes);
-    markSquares.draw(flying, marks.count);
+    markSquares.draw(0, marks.count);
     gl.disable(gl.BLEND);
   }
 
@@ -336,9 +325,9 @@ export function createRenderer(canvas) {
     // The keys moved, or day turned into night.
     refresh() { stale = true; },
     draw(frame) {
-      drawTone(frame.plants);
+      drawTone(frame.plant);
       drawDots(frame);
-      drawPlates(frame.plants, frame.flying);
+      drawPlates(frame.plant);
       const [uBlack, uOrange] = plates.layers;
       fillWindow(drawPrint, { ...sizes, uHalftone: halftone, uBlack, uOrange, uText: text, uNight: world.night, uAccent: world.accent }, null);
     },

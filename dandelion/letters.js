@@ -1,6 +1,6 @@
 // The line of type: which letters it has, which dots they are made of, and how both come and go.
 
-import { blowAway, dots, dropDot, FLYING, goRound, HELD, launch, moveDot, RESTING, takeDot } from './dots.js';
+import { dots, dropDot, FLYING, goRound, launch, moveDot, RESTING, sink, takeDot } from './dots.js';
 import { BLACK, erase } from './marks.js';
 import { approach, between, bezier, clamp, smooth } from './math.js';
 import { ORIGIN, pack, PICTURE, TYPE_SIZE } from './pack.js';
@@ -109,7 +109,7 @@ let wasWide = null;
 export function resetLine() {
   if (wasWide !== null && wasWide !== world.wide) { // other dots for another size of type
     const text = letters.map((letter) => letter.character);
-    for (const letter of letters) for (const i of letter.dots) if (dots.state[i] !== HELD) dropDot(i);
+    for (const letter of letters) for (const i of letter.dots) dropDot(i);
     letters = [];
     shapes = new Map();
     for (const character of text) add(character, { landed: true });
@@ -122,67 +122,39 @@ export function resetLine() {
 
 export const length = () => letters.length;
 
-// Adds a letter to the line and sends dots to form it. `flower` gives them up: { seeds, x, radius }.
-// There are not enough seeds for everybody, so on the way each of them splits in two.
-// Without a flower the dots blow in from outside.
-export function add(character, { flower = null, start = world.time, spread = 0.55, duration = 1.35, landed = false } = {}) {
+// Adds a letter to the line. Its dots come out of the paper close by, and gather.
+export function add(character, { start = world.time, duration = 0.55, landed = false } = {}) {
   const letter = { character, shape: character === ' ' ? null : shapeOf(character), x: 0, dots: [] };
   if (letters.length >= LONGEST || (character !== ' ' && !letter.shape)) return;
   letters.push(letter);
   if (!letter.shape) return;
 
-  const count = letter.shape.x.length;
-  const seeds = flower ? flower.seeds(Math.ceil(count / 2)) : [];
-  const bend = Math.min(1, world.width / 1100);
-  for (let n = 0; n < count; n++) {
-    let i = seeds[n] ?? -1;
-    let leaves = null;
-    if (i < 0) {
-      i = takeDot(FLYING);
-      if (i < 0) break;
-      if (seeds.length) {
-        const twin = seeds[n % seeds.length];
-        for (const field of ['x', 'y', 'size', 'ink']) dots[field][i] = dots[field][twin];
-        leaves = dots.leaves[twin];
-      } else {
-        dots.x[i] = world.width + between(20, 400);
-        dots.y[i] = between(-0.1, 0.6) * world.height;
-        dots.size[i] = 2;
-        dots.ink[i] = BLACK;
-      }
-    }
-    dots.promised[i] = 1;
+  setLine(); // so that it knows where it will stand
+  letter.shape.x.forEach((x, n) => {
+    const i = takeDot(FLYING);
+    if (i < 0) return;
     letter.dots.push(i);
     if (landed) {
       dots.state[i] = RESTING;
       dots.start[i] = -9;
-      continue;
+      return;
     }
-    const side = flower ? clamp((dots.x[i] - flower.x) / flower.radius, -1, 1) : 0;
-    leaves ??= start + spread * (0.42 + 0.42 * side + 0.16 * Math.random());
-    launch(i, leaves, duration * between(0.85, 1.35),
-      [-between(60, 260) * bend, -between(-40, 190) * bend], [between(20, 260) * bend, -between(80, 280) * bend]);
-  }
-}
-
-function blowApart(letter, dx, dy) {
-  for (const i of letter.dots) {
-    if (dots.state[i] === HELD) { // it never got here
-      dots.promised[i] = 0;
-      dots.leaves[i] = Infinity;
-    } else {
-      blowAway(i, dx, dy, world.time + Math.random() * 0.3);
-    }
-  }
+    const [angle, far] = [Math.random() * 6.28, size * between(0.05, 0.34)];
+    dots.x[i] = world.headline.x + (letter.x + x) * size + Math.cos(angle) * far;
+    dots.y[i] = world.headline.y + letter.shape.y[n] * size + Math.sin(angle) * far;
+    dots.size[i] = 0;
+    dots.ink[i] = BLACK;
+    dots.plain[i] = 1;
+    launch(i, start + Math.random() * 0.25, duration * between(0.7, 1.2), [0, 0], [0, 0]);
+  });
 }
 
 export function removeLast() {
-  const letter = letters.pop();
-  if (letter) blowApart(letter, 1, -0.5);
+  letters.pop()?.dots.forEach(sink);
 }
 
 export function clearLine() {
-  for (const letter of letters) blowApart(letter, between(0.4, 1), between(-1, -0.3));
+  for (const letter of letters) letter.dots.forEach(sink);
   letters = [];
 }
 
@@ -222,7 +194,7 @@ function movePeriod() {
 
 /* ---------- every frame ---------- */
 
-// `stem` is where the big dandelion's stem crosses the line. Letters there get a thin edge of bare paper.
+// `stem` is where the dandelion's stem crosses the line. Letters there get a thin edge of bare paper.
 export function moveLetters(dt, pointer, stem, printPeriod) {
   setLine(dt);
   const { headline } = world;
@@ -235,7 +207,7 @@ export function moveLetters(dt, pointer, stem, printPeriod) {
       for (const i of letter.dots) if (dots.state[i] === RESTING) erase(dots.x[i], dots.y[i], radius + Math.max(1.5, size * 0.016));
     }
     letter.dots.forEach((i, n) => {
-      if (dots.state[i] !== HELD) moveDot(i, left + shape.x[n] * size, headline.y + shape.y[n] * size, radius, BLACK, dt, pointer);
+      moveDot(i, left + shape.x[n] * size, headline.y + shape.y[n] * size, radius, BLACK, dt, pointer);
     });
   }
   const moved = movePeriod();

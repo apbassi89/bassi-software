@@ -1,5 +1,5 @@
 // Every loose dot on the page. Petals, seeds and the pieces of a letter are all the same dots:
-// they are held by a flower, fly off, and come to rest in a word.
+// they are held by the flower and fly off, or gather out of the paper and rest in a word.
 
 import { stamp } from './marks.js';
 import { between, bezier, clamp, lerp, smooth } from './math.js';
@@ -10,15 +10,16 @@ const numbers = () => new Float32Array(MOST);
 
 // What a dot is doing.
 const FREE = 0;
-export const HELD = 1;    // by a flower, which decides where it is
+export const HELD = 1;    // by the flower, which decides where it is
 export const FLYING = 2;  // on its way to a place in a letter
 export const RESTING = 3; // in a letter
-const LEAVING = 4;        // on its way out of the picture, or down to the ground
+const LEAVING = 4;        // on its way out of the picture
 
 export const dots = {
   state: new Uint8Array(MOST),
-  place: new Uint16Array(MOST),   // which spot on its flower it has
-  promised: new Uint8Array(MOST), // 1 if a letter is waiting for it
+  place: new Uint16Array(MOST),   // which spot on the flower it has
+  plain: new Uint8Array(MOST),    // 1 if it flies without a tuft
+  grow: numbers(),                // how much larger it is in the air than on the flower
   x: numbers(), y: numbers(), size: numbers(), ink: numbers(),
   born: numbers(),
   leaves: numbers(),              // when it will let go of its flower
@@ -41,7 +42,8 @@ export function takeDot(state = HELD) {
   const i = spare.pop() ?? -1;
   if (i < 0) return i;
   dots.state[i] = state;
-  dots.promised[i] = 0;
+  dots.plain[i] = 0;
+  dots.grow[i] = 1;
   dots.born[i] = -9;
   dots.leaves[i] = Infinity;
   dots.luck[i] = Math.random();
@@ -73,12 +75,11 @@ function takeOff(i, start) {
   dots.fromInk[i] = dots.ink[i];
 }
 
-// A flower calls this when one of its dots is due to leave.
+// The flower calls this when one of its dots is due to leave.
 export function letGo(i) {
   dots.leaves[i] = Infinity;
   takeOff(i, world.time);
-  if (dots.promised[i]) dots.state[i] = FLYING;
-  else depart(i);
+  depart(i);
 }
 
 function depart(i) {
@@ -94,24 +95,24 @@ export function blowAway(i, dx, dy, start = world.time, power = 1) {
   const [ux, uy] = [dx / length, dy / length];
   dots.toX[i] = dots.x[i] + ux * far + between(-160, 160);
   dots.toY[i] = dots.y[i] + uy * far - between(-80, 260);
-  dots.promised[i] = 0;
   launch(i, start, between(2.6, 4.6) * (world.wide ? 1 : 0.55),
     [ux * far * 0.45, uy * far * 0.35 - between(40, 220)], [between(-120, 120), -between(60, 220)]);
   if (dots.state[i] !== HELD) depart(i);
 }
 
-// Lets a dot come down somewhere.
-export function flyTo(i, x, y, start, duration) {
-  dots.toX[i] = x;
-  dots.toY[i] = y;
-  dots.promised[i] = 0;
-  launch(i, start, duration, [between(-20, 160), -between(60, 240)], [between(-120, 60), -between(120, 300)]);
-  if (dots.state[i] !== HELD) depart(i);
+// Lets a dot fade out close to where it is.
+export function sink(i) {
+  dots.plain[i] = 1;
+  dots.toX[i] = dots.x[i] + between(-6, 6);
+  dots.toY[i] = dots.y[i] + between(8, 34);
+  launch(i, world.time + Math.random() * 0.15, between(0.35, 0.6), [0, 2], [0, -4]);
+  depart(i);
 }
 
 // Blows a dot off its letter and round in the wind, back to where it was.
 export function goRound(i, dx, dy, power = 1) {
   dots.state[i] = FLYING;
+  dots.plain[i] = 0;
   launch(i, world.time + Math.random() * 0.12, between(1.7, 3.1),
     [dx * between(0.5, 1.5), dy * between(0.5, 1.5) - between(40, 190) * power],
     [dx * between(-0.4, 0.9) + between(-90, 90), -between(60, 260) * power]);
@@ -136,14 +137,16 @@ export function moveDot(i, x, y, radius, ink, dt, pointer) {
     } else {
       const along = lerp(t, smooth(0, 1, t), 0.7);
       const swing = Math.sin(Math.PI * t);
-      const drift = 0.16 * view.unit * swing;
+      const { plain } = dots;
+      const drift = plain[i] ? 0 : 0.16 * view.unit * swing;
       const [fromX, fromY] = [dots.fromX[i], dots.fromY[i]];
-      const open = smooth(0, 0.12, t) * (isLeaving ? 1 : 1 - smooth(0.8, 0.96, t));
-      const tail = clamp(view.unit * 0.13, 5, 26) * open;
+      const open = plain[i] ? 0 : smooth(0, 0.12, t) * (isLeaving ? 1 : 1 - smooth(0.8, 0.96, t));
+      const grow = lerp(1, dots.grow[i], smooth(0, 0.2, t));
+      const tail = clamp(view.unit * 0.13, 5, 26) * open * grow;
       x = bezier(fromX, fromX + dots.outX[i], x + dots.inX[i], x, along)
         + (Math.sin(time * 2.1 + luck * 60) + 0.6 * Math.sin(time * 3.7 + luck * 131)) * drift;
       y = bezier(fromY, fromY + dots.outY[i], y + dots.inY[i], y, along) + Math.sin(time * 1.7 + luck * 97) * drift;
-      size = lerp(dots.fromSize[i], radius, t) * (1 + 0.3 * swing) * (isLeaving ? 1 - smooth(0.86, 1, t) : 1);
+      size = lerp(dots.fromSize[i], radius, t) * (1 + 0.3 * swing) * (isLeaving ? 1 - smooth(0.86, 1, t) : 1) * grow;
       ink = lerp(dots.fromInk[i], ink, smooth(0.45, 0.85, t));
       tuftX = (Math.sin(time * 1.4 + luck * 40) * 0.35 - 0.25) * tail;
       tuftY = tail;
@@ -197,7 +200,7 @@ function pushAside(i, x, y, dt, pointer) {
   }
 }
 
-// Moves everything that is leaving, whichever flower or letter it came from.
+// Moves everything that is leaving, whether it came from the flower or from a letter.
 export function moveLeavingDots(dt, pointer) {
   for (let n = leaving.length - 1; n >= 0; n--) {
     const i = leaving[n];
