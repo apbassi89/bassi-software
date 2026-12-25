@@ -4,6 +4,7 @@ export const world = {
   time: 0,        // seconds since the page opened
   width: 0,       // of the window, in CSS pixels
   height: 0,
+  bottom: 0,      // of the picture: on phones it goes on behind the browser's bar
   wide: true,     // headline at the bottom (true) or at the top (false)
   calm: false,    // the visitor asked for less motion
   night: false,   // dark mode

@@ -162,6 +162,12 @@ export function moveDot(i, x, y, radius, ink, dt, pointer) {
     x += dots.pushedX[i];
     y += dots.pushedY[i];
   }
+  if (!world.wide) { // on a phone the picture ends below the clock, so dots shrink away before they get there
+    const fade = smooth(0, 34, y);
+    size *= fade;
+    tuftX *= fade;
+    tuftY *= fade;
+  }
   dots.x[i] = x;
   dots.y[i] = y;
   dots.size[i] = size;

@@ -60,6 +60,7 @@ function carryOutPlans() {
 function measurePage() {
   world.width = innerWidth;
   world.height = innerHeight;
+  world.bottom = canvas.clientHeight; // see style.css
   world.wide = isWide();
   world.logoBottom = logo.getBoundingClientRect().bottom;
 
@@ -72,8 +73,10 @@ function measurePage() {
   world.headline = { x, y, size, top: y - size * 0.75, bottom: subline.getBoundingClientRect().bottom };
 
   const { width, height, wide } = world;
-  const unit = width / 19.2 * (wide ? 1.575 : width >= 600 ? 1.92 : 2.76);
   const { x: left, y: top, radius } = sunOnWide();
+  const unit = wide
+    ? Math.min(width / 19.2 * 1.575, (height - top + radius * 0.83) / 3.42) // on a phone on its side the B would not fit otherwise
+    : width / 19.2 * (width >= 600 ? 1.92 : 2.76);
   const [bx, by] = wide
     ? [left - radius * 0.28 + unit * 7.14, top - radius * 0.83 + unit * 2.62] // the left end of the keyboard is behind the dandelion
     : [width * 0.45, Math.max(height * 0.66, world.headline.bottom + 24 + unit * 5.6)];
@@ -83,13 +86,13 @@ function measurePage() {
 
 // On a wide page the dandelion stands between the logo and the headline, and its stem passes between the two words.
 function sunOnWide() {
-  const { width, height, headline: type, logoBottom } = world;
+  const { width, height, bottom, headline: type, logoBottom } = world;
   const room = type.top - logoBottom;
   const radius = Math.max(40, Math.min(room * 0.455, width * 0.19, height * 0.29));
   const y = logoBottom + room * 0.5;
   const lean = -radius * 0.24;
   // The stem has covered about a quarter of its lean where it crosses the type.
-  const up = (height + radius * 0.5 - type.y + type.size * 0.36) / (height + radius * 0.5 - y);
+  const up = (bottom + radius * 0.5 - type.y + type.size * 0.36) / (bottom + radius * 0.5 - y);
   const footX = letters.gapAfter(GREETING, 'Hello,') - lean * stemCurve(up);
   return { x: footX + lean, y, radius, footX };
 }
@@ -104,9 +107,9 @@ function sunOnNarrow() {
 
 // The same, in the keyboard's measurements.
 function sunPlace() {
-  const { height, wide, view, headline: type } = world;
+  const { bottom, wide, view, headline: type } = world;
   const { x, y, radius, footX } = wide ? sunOnWide() : sunOnNarrow();
-  const footY = height + radius * 0.5;
+  const footY = bottom + radius * 0.5;
   const [footWorldX, footWorldY] = view.toWorld(footX, footY);
   const lean = (x - footX) / (COS30 * view.unit) / 2;
   return {
@@ -498,6 +501,9 @@ function readColors() {
 // Rejects if this browser cannot show it. Then index.html falls back to the plain keyboard.
 export function start() {
   renderer = createRenderer(canvas);
+  canvas.className = 'dandelion';
+  canvas.setAttribute('aria-hidden', 'true');
+  document.body.append(canvas);
   readColors();
   world.calm = lessMotion.matches;
   letters.useFont(getComputedStyle(headline).fontFamily);
@@ -511,9 +517,6 @@ export function start() {
     after(6, () => letters.prepare('ABCDEFGHIJKLMNOPQRSTUVWXYZ.,!?\'"-+=/:;&@#%()'));
   }
   step(1 / 60);
-  canvas.className = 'dandelion';
-  canvas.setAttribute('aria-hidden', 'true');
-  document.body.append(canvas);
   document.documentElement.classList.add('printed'); // from here on the canvas shows the text too
 
   listen();

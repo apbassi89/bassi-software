@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>BassiSoftware</title>
   <meta name="description" content="Hello, world. More to say in 2027.">
   <meta name="theme-color" content="#F4F0E5" media="(prefers-color-scheme: light)">
@@ -31,6 +31,7 @@
       import('./dandelion/main.js').then((page) => page.start()).catch((error) => {
         console.warn(error);
         document.documentElement.classList.remove('dandelion', 'printed');
+        document.querySelector('canvas')?.remove();
         import('./keys.js');
       });
     });

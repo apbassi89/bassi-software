@@ -191,7 +191,7 @@ export function createRenderer(canvas) {
   let stale = true;        // the picture has to be drawn again
 
   function placeDots(middle) {
-    const { width, height, view, wide } = world;
+    const { width, bottom: height, view, wide } = world;
     const small = Math.min(width, height) < 600;
     const scale = small ? 0.8 : Math.max(1, Math.sqrt(width * height / 1.9e6)); // so that there are always enough
     const fine = small ? 1.8 : 2.6 * Math.min(scale, 1.25);
@@ -230,7 +230,7 @@ export function createRenderer(canvas) {
 
   // `scale` lowers the resolution on machines that need it. `paintText` draws the logo and the small text.
   function resize(scale, middle, paintText) {
-    const { width, height, view } = world;
+    const { width, bottom: height, view } = world;
     sharpness = Math.min(devicePixelRatio || 1, MOST_PIXELS) * scale;
     canvas.width = Math.max(1, Math.round(width * sharpness));
     canvas.height = Math.max(1, Math.round(height * sharpness));
