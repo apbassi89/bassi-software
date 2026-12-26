@@ -145,10 +145,6 @@ canvas.dandelion { position: absolute; top: 0; left: 0; z-index: 1; width: 100%;
 .cap { pointer-events: none; transition: translate .12s ease-out; }
 .key.down .cap { translate: 0 5px; transition-duration: .03s; }
 
-@media (hover: hover) {
-  .key:hover:not(.down) .cap { translate: 0 2px; }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .cap { transition: none; }
 }

@@ -196,94 +196,38 @@ void main() {
 
 /* ---------- the halftone ---------- */
 
-// Four screens of dots: black, orange, and a fine pair for the B. Every dot has a home on its grid, and a texture
-// that says how far it is from there. At level 0 all of them are used; every level up joins four into one.
-const GRID = `
-uniform sampler2D uDots;   // column, row, screen, luck
-uniform sampler2D uOffset; // how far from home, and the speed
-uniform vec2 uMiddle;
-uniform vec4 uCell;        // the distance between dots on each screen
-uniform float uLevel;
-
-vec2 homeOf(vec2 cell, float level, int screen) {
-  float angle = screen == 1 || screen == 3 ? 1.3089969 : .78539816;
-  float size = exp2(level);
-  vec2 q = level < .5 ? cell : (floor((cell + 128.) / size) + .5) * size - .5 - 128.;
-  q *= uCell[screen];
-  return uMiddle + vec2(q.x * cos(angle) - q.y * sin(angle), q.x * sin(angle) + q.y * cos(angle));
-}
-`;
-
-// Moves the loose dots: the pointer and the wind push them, and they come home slowly.
-export const offsets = `${HEAD}${NOISE}${GRID}
-out vec4 color;
-uniform vec4 uPointer;     // position and speed
-uniform float uReach;
-uniform float uRuffle;     // the furthest the pointer moves a dot, in CSS pixels
-uniform vec4 uGust;        // direction, turbulence, strength
-uniform float uStep, uTime;
-void main() {
-  ivec2 at = ivec2(gl_FragCoord.xy);
-  vec4 dot_ = texelFetch(uDots, at, 0), s = texelFetch(uOffset, at, 0);
-  float luck = dot_.w;
-  vec2 here = homeOf(dot_.xy, 0., int(dot_.z + .5)) + s.xy;
-
-  // The pointer only ruffles the print, like a hand over short grass: the dots lean over, and get up again.
-  vec2 away = here - uPointer.xy;
-  float speed = length(uPointer.zw), force = exp(-dot(away, away) / (uReach * uReach)) * smoothstep(30., 900., speed);
-  if (force > .01) {
-    vec2 lean = uPointer.zw / speed + away / max(length(away), 2.) * .6;
-    float turn = (luck - .5) * 1.8;
-    lean = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * lean * uRuffle * (.25 + .75 * fract(luck * 7.31));
-    float loose = 1. - smoothstep(uRuffle * 2., uRuffle * 4., length(s.xy)); // not while the wind has it
-    s.xy += (lean - s.xy) * force * loose * (1. - exp(-uStep * 20.));
-  }
-
-  if (uGust.w > 0.) {
-    vec2 p = here * .0042 + vec2(uTime * .3, 4.);
-    float e = .12;
-    vec2 swirl = vec2(noise(p + vec2(0, e)) - noise(p - vec2(0, e)), noise(p - vec2(e, 0)) - noise(p + vec2(e, 0))) / e;
-    s.zw += (uGust.xy * (.35 + luck * 1.5) + swirl * uGust.z) * uGust.w * uStep * 1.25;
-  }
-
-  float d = length(s.xy);
-  vec2 home = -s.xy / max(d, 1e-3) * min(d * 2.3, 70. + d * .75);
-  s.zw += (home - s.zw) * (1. - exp(-uStep * mix(5.5, 3., luck)));
-  s.xy += s.zw * uStep;
-  if (d < .05 && length(s.zw) < .6) s = vec4(0);
-  color = s;
-}`;
-
-export const halftoneVertex = (side) => `${HEAD}${GRID}
+// Four screens of dots: black, orange, and a fine pair for the B. The dots never move, they only get larger or smaller.
+// At level 0 all of them are used, at level 1 only every second one in every row and column, at level 2 every fourth.
+export const halftoneVertex = `${HEAD}
 layout(location = 0) in vec2 aCorner;
+layout(location = 1) in vec4 aDot; // x, y, screen, the highest level it is used at
 uniform sampler2D uTone;
 uniform vec2 uSize;
+uniform vec4 uCell;        // the distance between dots on each screen
+uniform float uLevel;
 uniform float uTexel;      // CSS pixels per pixel of uTone
 out vec2 vAt;
 flat out float vRadius;
 flat out int vScreen;
 ${TO_CLIP}
-float toneAt(vec2 p, float level, int screen) {
-  float blur = screen > 1 ? level : max(0., level + log2(uCell[screen] / uTexel) - 1.);
-  return textureLod(uTone, vec2(p.x, uSize.y - p.y) / uSize, blur)[screen];
-}
 // How large a dot has to be to cover this much of its cell.
 float radiusFor(float tone) {
   tone = saturate(tone);
   return tone < .02 ? 0. : .565 * sqrt(tone) + .165 * smoothstep(.62, 1., tone);
 }
+float radiusAt(float level) {
+  if (aDot.w < level) return 0.;
+  float cell = uCell[vScreen];
+  float blur = vScreen > 1 ? level : max(0., level + log2(cell / uTexel) - 1.);
+  return cell * exp2(level) * radiusFor(textureLod(uTone, vec2(aDot.x, uSize.y - aDot.y) / uSize, blur)[vScreen]);
+}
 void main() {
-  ivec2 at = ivec2(gl_InstanceID % ${side}, gl_InstanceID / ${side});
-  vec4 dot_ = texelFetch(uDots, at, 0);
-  int screen = int(dot_.z + .5);
-  float fine = floor(uLevel), join = smoothstep(.12, .88, uLevel - fine);
-  vec2 here = homeOf(dot_.xy, fine, screen), there = homeOf(dot_.xy, fine + 1., screen);
-  float radius = uCell[screen] * exp2(fine) * radiusFor(toneAt(here, fine, screen));
-  if (join > 0.) radius = mix(radius, uCell[screen] * exp2(fine + 1.) * radiusFor(toneAt(there, fine + 1., screen)), join);
-  vScreen = screen;
-  vRadius = radius;
-  vAt = aCorner * (radius + 1.);
-  gl_Position = radius < .12 ? vec4(2, 2, 2, 1) : toClip(mix(here, there, join) + texelFetch(uOffset, at, 0).xy + vAt);
+  vScreen = int(aDot.z + .5);
+  float level = floor(uLevel), next = smoothstep(.12, .88, uLevel - level);
+  vRadius = radiusAt(level);
+  if (next > 0.) vRadius = mix(vRadius, radiusAt(level + 1.), next);
+  vAt = aCorner * (vRadius + 1.);
+  gl_Position = vRadius < .12 ? vec4(2, 2, 2, 1) : toClip(aDot.xy + vAt);
 }`;
 export const halftoneFragment = `${HEAD}
 in vec2 vAt;

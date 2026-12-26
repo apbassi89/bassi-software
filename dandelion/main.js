@@ -43,7 +43,6 @@ let lastTyped = 0;
 let lastInput = 0;
 let lastFrame = 0;
 let nextSeed = Infinity;   // when the next one crosses the page
-const gale = { strength: 0 };
 const pointer = { x: -999, y: -999, vx: 0, vy: 0, speed: 0, reach: 84, at: null, moved: [0, 0] };
 
 /* ---------- a few things that happen later ---------- */
@@ -229,7 +228,6 @@ function letOneGo() {
 function blowEverything() {
   if (world.calm) return;
   dandelion.gust(1.5);
-  gale.strength = 1;
   wind(2.4, 0.11);
   if (!typing) letters.lift(-90, -120, 1.4);
   if (dandelion.plant.stage === 'clock') dandelion.blowBare(world.time + 0.1);
@@ -414,7 +412,6 @@ function step(dt) {
   if (!calm && time > nextSeed) drift();
   movePointer(dt);
   dandelion.grow(dt);
-  gale.strength *= Math.exp(-dt * 2.6);
 
   marks.count = 0;
   dandelion.print();
@@ -422,12 +419,8 @@ function step(dt) {
   letters.moveLetters(dt, pointer, dandelion.stemAt(type.y - type.size * 0.36), printPeriod);
   moveLeavingDots(dt, pointer);
 
-  const level = calm ? 0 : 2 * (1 - clamp((time - 0.25) / OPENING)) ** 1.6; // the picture starts with bigger dots
-
-  renderer.draw({
-    dt, plant: dandelion.plant, pointer, level,
-    gust: [-75, -25, 230, gale.strength > 0.02 ? gale.strength : 0], // the seeds fly, the keyboard only shivers
-  });
+  const level = calm ? 0 : 2 * (1 - clamp((time - 0.25) / OPENING)) ** 1.6; // the picture starts with fewer, bigger dots
+  renderer.draw({ plant: dandelion.plant, level });
 }
 
 function frame(now) {

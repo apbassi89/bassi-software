@@ -6,14 +6,12 @@ import { FIELDS, marks } from './marks.js';
 import * as shaders from './shaders.js';
 import { world } from './world.js';
 
-const SIDE = 416;             // the halftone's dots live in a texture this wide and high
-const MOST_DOTS = SIDE * SIDE;
+const MOST_DOTS = 173000;     // in the halftone
 const MOST_PIXELS = 2;        // device pixels per CSS pixel; more does not look any sharper
 const ANGLES = [45, 75, 45, 75].map((degrees) => degrees * Math.PI / 180);
 
 const FORMATS = {
   rgba8: ['RGBA8', 'UNSIGNED_BYTE'],
-  rgba16f: ['RGBA16F', 'HALF_FLOAT'],
   rgba32f: ['RGBA32F', 'FLOAT'],
 };
 
@@ -21,7 +19,6 @@ const FORMATS = {
 export function createRenderer(canvas) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, failIfMajorPerformanceCaveat: true });
   if (!gl) throw new Error('No WebGL 2');
-  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw new Error('No float textures');
 
   /* ---------- programs, textures and buffers ---------- */
 
@@ -161,18 +158,15 @@ export function createRenderer(canvas) {
   const drawKeyboard = program(shaders.fullScreen, shaders.keyboard);
   const drawCopy = program(shaders.fullScreen, shaders.copy);
   const drawOvals = program(shaders.ovalVertex, shaders.ovalFragment);
-  const moveOffsets = program(shaders.fullScreen, shaders.offsets);
-  const drawHalftone = program(shaders.halftoneVertex(SIDE), shaders.halftoneFragment);
+  const drawHalftone = program(shaders.halftoneVertex, shaders.halftoneFragment);
   const drawStem = program(shaders.stemVertex, shaders.stemFragment);
   const drawMarks = program(shaders.markVertex, shaders.markFragment);
   const drawPrint = program(shaders.fullScreen, shaders.print);
 
   const markSquares = squares(marks.data.length / FIELDS, FIELDS);
   const ovalSquares = squares(2, 8);
-  const gridSquares = squares(1, 0);
+  const dotSquares = squares(MOST_DOTS, 4);
   const ovals = new Float32Array(2 * 8);
-  let offsetsNow = target([texture('rgba16f', SIDE, SIDE)]);
-  let offsetsNext = target([texture('rgba16f', SIDE, SIDE)]);
 
   /* ---------- things that change with the window ---------- */
 
@@ -186,7 +180,7 @@ export function createRenderer(canvas) {
   let halftone = null;
   let plates = null;
   let text = null;
-  let grid = null;
+  let cells = null;        // the distance between the halftone's dots, for each of its four screens
   let dotCount = 0;
   let stale = true;        // the picture has to be drawn again
 
@@ -195,7 +189,7 @@ export function createRenderer(canvas) {
     const small = Math.min(width, height) < 600;
     const scale = small ? 0.8 : Math.max(1, Math.sqrt(width * height / 1.9e6)); // so that there are always enough
     const fine = small ? 1.8 : 2.6 * Math.min(scale, 1.25);
-    const cells = [4.2 * scale, 6.7 * scale, fine, fine * 1.12];
+    cells = [4.2 * scale, 6.7 * scale, fine, fine * 1.12];
     const [bx, by] = view.toScreen(...keyB.middle, KEY_HEIGHT);
     const around = view.unit * 0.85;
     const boxes = [
@@ -219,12 +213,12 @@ export function createRenderer(canvas) {
           const x = middle[0] + (i * c - j * s) * cell;
           const y = middle[1] + (i * s + j * c) * cell;
           if (x < left || x > right || y < top || y > bottom || dotCount === MOST_DOTS) continue;
-          data.set([i, j, screen, Math.random()], dotCount++ * 4);
+          const level = (i | j) & 1 ? 0 : (i | j) & 2 ? 1 : 2; // see shaders.js
+          data.set([x, y, screen, level], dotCount++ * 4);
         }
       }
     });
-    forget(grid?.uDots);
-    grid = { uDots: texture('rgba32f', SIDE, SIDE, data), uMiddle: middle, uCell: cells };
+    dotSquares.load(data, dotCount);
     texel = wide ? 2.4 : 1.6;
   }
 
@@ -289,20 +283,13 @@ export function createRenderer(canvas) {
     gl.generateMipmap(gl.TEXTURE_2D);
   }
 
-  function drawDots({ dt, pointer, gust, level }) {
-    const shared = { ...grid, uLevel: level };
-    fillWindow(moveOffsets, {
-      ...shared, uOffset: offsetsNow, uStep: dt, uTime: world.time, uGust: gust,
-      uPointer: [pointer.x, pointer.y, pointer.vx, pointer.vy], uReach: pointer.reach * 0.65, uRuffle: grid.uCell[0] * 1.5,
-    }, offsetsNext);
-    [offsetsNow, offsetsNext] = [offsetsNext, offsetsNow];
-
+  function drawDots({ level }) {
     drawInto(halftone);
     clear(1);
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX); // dots that touch run together
-    drawHalftone({ ...sizes, ...shared, uOffset: offsetsNow, uTone: tone, uTexel: texel });
-    gridSquares.draw(0, dotCount);
+    drawHalftone({ ...sizes, uTone: tone, uTexel: texel, uCell: cells, uLevel: level });
+    dotSquares.draw(0, dotCount);
     gl.blendEquation(gl.FUNC_ADD);
   }
 
